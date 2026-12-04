@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -23,10 +24,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -53,12 +56,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xg.meowdaemon.common.DaemonContract
 import com.xg.meowdaemon.common.DaemonPrefs
 import com.xg.meowdaemon.root.ChargeController
+import com.xg.meowdaemon.root.RemoteAdbController
 import com.xg.meowdaemon.root.RootShell
 import com.xg.meowdaemon.root.SeLinuxPolicyHelper
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +95,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MeowDaemonScreen() {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
     var hasRoot by remember { mutableStateOf<Boolean?>(null) }
@@ -95,6 +103,12 @@ private fun MeowDaemonScreen() {
     var seLinuxStatus by remember { mutableStateOf("正在检测 SELinux 放行…") }
     var nodeChargePaused by remember { mutableStateOf<Boolean?>(null) }
     var xposedWorldReadable by remember { mutableStateOf(false) }
+
+    var remoteAdbEnabled by remember { mutableStateOf<Boolean?>(null) }
+    var remoteAdbPort by remember { mutableIntStateOf(RemoteAdbController.DEFAULT_PORT) }
+    var deviceIp by remember { mutableStateOf<String?>(null) }
+    var adbBusy by remember { mutableStateOf(false) }
+    var adbFeedback by remember { mutableStateOf<String?>(null) }
 
     var preventSleepLock by remember { mutableStateOf(DaemonPrefs.isPreventSleepLock(context)) }
     var powerKeyFakeScreen by remember { mutableStateOf(DaemonPrefs.isPowerKeyFakeScreen(context)) }
@@ -166,6 +180,7 @@ private fun MeowDaemonScreen() {
             } else {
                 null
             }
+            val adbStatus = if (rootOk) RemoteAdbController.queryStatus() else null
             val worldReadableOk = runCatching {
                 @Suppress("DEPRECATION")
                 context.getSharedPreferences(DaemonContract.XPOSED_PREFS_NAME, Context.MODE_WORLD_READABLE)
@@ -178,6 +193,14 @@ private fun MeowDaemonScreen() {
                 seLinuxStatus = policyResult?.message ?: if (rootOk) "未检测到充电节点" else "需 Root 权限放行 SELinux"
                 nodeChargePaused = currentPaused
                 xposedWorldReadable = worldReadableOk
+                if (adbStatus != null) {
+                    remoteAdbEnabled = adbStatus.enabled
+                    remoteAdbPort = adbStatus.port
+                    deviceIp = adbStatus.ipAddress
+                } else {
+                    remoteAdbEnabled = null
+                    deviceIp = null
+                }
                 DaemonPrefs.syncConfigToSystemServer(context)
             }
         }
@@ -289,6 +312,124 @@ private fun MeowDaemonScreen() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+            }
+
+            // 远程 ADB 调试卡片
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Terminal, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("远程 ADB 调试", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    val adbStateText = when {
+                        hasRoot == false -> "需 Root 权限以切换 adbd TCP 监听"
+                        remoteAdbEnabled == true -> "已开启 · 监听端口 $remoteAdbPort"
+                        remoteAdbEnabled == false -> "未开启（默认端口 ${RemoteAdbController.DEFAULT_PORT}）"
+                        else -> "正在读取远程 ADB 状态…"
+                    }
+                    Text(
+                        adbStateText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (remoteAdbEnabled == true) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+
+                    if (remoteAdbEnabled == true) {
+                        val connectCmd = if (!deviceIp.isNullOrBlank()) {
+                            "adb connect $deviceIp:$remoteAdbPort"
+                        } else {
+                            "adb connect <设备IP>:$remoteAdbPort"
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = connectCmd,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    modifier = Modifier.size(32.dp),
+                                    onClick = {
+                                        clipboardManager.setText(AnnotatedString(connectCmd))
+                                        Toast.makeText(context, "已复制：$connectCmd", Toast.LENGTH_SHORT).show()
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = "复制连接命令"
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!adbFeedback.isNullOrBlank()) {
+                        Text(
+                            adbFeedback.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    val isCurrentlyEnabled = remoteAdbEnabled == true
+                    if (isCurrentlyEnabled) {
+                        FilledTonalButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = hasRoot == true && !adbBusy,
+                            onClick = {
+                                adbBusy = true
+                                scope.launch(Dispatchers.IO) {
+                                    val result = RemoteAdbController.setRemoteAdbEnabled(false)
+                                    withContext(Dispatchers.Main) {
+                                        remoteAdbEnabled = result.status.enabled
+                                        remoteAdbPort = result.status.port
+                                        deviceIp = result.status.ipAddress
+                                        adbFeedback = result.message
+                                        adbBusy = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(if (adbBusy) "正在关闭…" else "关闭远程 ADB")
+                        }
+                    } else {
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = hasRoot == true && !adbBusy,
+                            onClick = {
+                                adbBusy = true
+                                scope.launch(Dispatchers.IO) {
+                                    val result = RemoteAdbController.setRemoteAdbEnabled(true)
+                                    withContext(Dispatchers.Main) {
+                                        remoteAdbEnabled = result.status.enabled
+                                        remoteAdbPort = result.status.port
+                                        deviceIp = result.status.ipAddress
+                                        adbFeedback = result.message
+                                        adbBusy = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(if (adbBusy) "正在开启…" else "一键开启远程 ADB")
+                        }
+                    }
                 }
             }
 

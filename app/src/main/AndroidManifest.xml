@@ -51,6 +51,18 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- 远程 ADB 快捷设置磁贴 -->
+        <service
+            android:name=".tile.RemoteAdbTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_remote_adb"
+            android:label="@string/tile_remote_adb"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

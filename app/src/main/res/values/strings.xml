@@ -3,4 +3,5 @@
     <string name="app_name">喵驻</string>
     <string name="xposed_description">喵驻 (MeowDaemon)：调试机常驻守护（禁锁屏伪息屏、电量区间保护）</string>
     <string name="tile_fake_screen">伪息屏</string>
+    <string name="tile_remote_adb">远程 ADB</string>
 </resources>
