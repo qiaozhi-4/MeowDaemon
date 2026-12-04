@@ -61,7 +61,6 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -72,7 +71,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -675,36 +673,18 @@ private fun MeowDaemonScreen() {
                         }
                     )
 
-                    Row(
+                    Button(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        shape = MaterialTheme.shapes.small,
+                        onClick = { DaemonPrefs.setFakeScreenOff(context, true) }
                     ) {
-                        Button(
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.small,
-                            onClick = { DaemonPrefs.setFakeScreenOff(context, true) }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PowerSettingsNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("立即伪息屏")
-                        }
-                        FilledTonalButton(
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.small,
-                            onClick = { DaemonPrefs.setFakeScreenOff(context, false) }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.WbSunny,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("恢复亮屏")
-                        }
+                        Icon(
+                            imageVector = Icons.Default.PowerSettingsNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("立即伪息屏")
                     }
                 }
             }
@@ -713,8 +693,7 @@ private fun MeowDaemonScreen() {
             StaggeredEntry(visible = cardsVisible, delayMillis = 180) {
                 MeowSectionCard(
                     title = "电量区间保护（滞回控制）",
-                    icon = Icons.Default.BatteryChargingFull,
-                    badgeText = if (chargeLimitEnabled) "$minLevel% ~ $maxLevel%" else null
+                    icon = Icons.Default.BatteryChargingFull
                 ) {
                     SettingSwitchRow(
                         title = "启用充电区间限制",
@@ -771,21 +750,6 @@ private fun MeowDaemonScreen() {
                                 steps = 14
                             )
                         }
-                    }
-
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                        onClick = {
-                            scope.launch(Dispatchers.IO) {
-                                val ok = ChargeController.setChargingPaused(false)
-                                withContext(Dispatchers.Main) {
-                                    if (ok) nodeChargePaused = false
-                                }
-                            }
-                        }
-                    ) {
-                        Text("手动立即恢复充电")
                     }
                 }
             }
