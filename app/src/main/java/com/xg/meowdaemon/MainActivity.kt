@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -30,14 +31,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -46,7 +44,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,10 +57,15 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.SpaceDashboard
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SpaceDashboard
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -72,16 +74,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -91,17 +91,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +111,13 @@ import com.xg.meowdaemon.root.ChargeController
 import com.xg.meowdaemon.root.RemoteAdbController
 import com.xg.meowdaemon.root.RootShell
 import com.xg.meowdaemon.root.SeLinuxPolicyHelper
+import com.xg.meowdaemon.ui.components.DaemonInfoCard
+import com.xg.meowdaemon.ui.components.MeowSectionCard
+import com.xg.meowdaemon.ui.components.SettingSwitchRow
+import com.xg.meowdaemon.ui.components.StaggeredEntry
+import com.xg.meowdaemon.ui.components.StatusBadge
+import com.xg.meowdaemon.ui.components.UpdateAvailableDialog
+import com.xg.meowdaemon.ui.components.UpdateSettingsCard
 import com.xg.meowdaemon.ui.theme.MeowDaemonTheme
 import com.xg.meowdaemon.update.AppUpdater
 import com.xg.meowdaemon.update.UpdateCheckResult
@@ -122,6 +128,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+
+/**
+ * 底部导航栏三标签页定义。
+ */
+private enum class MainTab(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    OVERVIEW("概览", Icons.Default.SpaceDashboard, Icons.Outlined.SpaceDashboard),
+    DAEMON("守护", Icons.Default.Shield, Icons.Outlined.Shield),
+    SETTINGS("设置", Icons.Default.Settings, Icons.Outlined.Settings)
+}
 
 /**
  * 喵驻 (MeowDaemon) 主控制界面。
@@ -173,7 +192,8 @@ private fun MeowDaemonScreen() {
     var minLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMinLevel(context)) }
     var maxLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMaxLevel(context)) }
 
-    // 应用检查更新状态
+    // 底部导航与检查更新状态
+    var currentTab by rememberSaveable { mutableStateOf(MainTab.OVERVIEW) }
     var autoCheckUpdate by remember { mutableStateOf(DaemonPrefs.isAutoCheckUpdate(context)) }
     var useGitHubMirror by remember { mutableStateOf(DaemonPrefs.isUseGitHubMirror(context)) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
@@ -379,18 +399,61 @@ private fun MeowDaemonScreen() {
                 ),
                 scrollBehavior = scrollBehavior
             )
+        },
+        bottomBar = {
+            NavigationBar {
+                MainTab.entries.forEach { tab ->
+                    val selected = currentTab == tab
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { currentTab = tab },
+                        icon = {
+                            val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
+                            if (tab == MainTab.SETTINGS) {
+                                BadgedBox(
+                                    badge = {
+                                        if (availableUpdate != null) {
+                                            Badge()
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = iconVector,
+                                        contentDescription = tab.label
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = iconVector,
+                                    contentDescription = tab.label
+                                )
+                            }
+                        },
+                        label = { Text(tab.label) }
+                    )
+                }
+            }
         }
     ) { padding ->
-        Column(
+        Crossfade(
+            targetState = currentTab,
+            animationSpec = tween(durationMillis = 200),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Spacer(Modifier.height(2.dp))
+                .padding(padding),
+            label = "mainTabCrossfade"
+        ) { tab ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Spacer(Modifier.height(2.dp))
+
+                when (tab) {
+                    MainTab.OVERVIEW -> {
 
             // 1. 运行环境与状态 Hero 卡片
             StaggeredEntry(visible = cardsVisible, delayMillis = 0) {
@@ -702,9 +765,11 @@ private fun MeowDaemonScreen() {
                     }
                 }
             }
+                    }
 
-            // 3. 伪息屏与防锁屏控制卡片
-            StaggeredEntry(visible = cardsVisible, delayMillis = 120) {
+                    MainTab.DAEMON -> {
+                        // 3. 伪息屏与防锁屏控制卡片
+                        StaggeredEntry(visible = cardsVisible, delayMillis = 0) {
                 MeowSectionCard(
                     title = "防锁屏与伪息屏",
                     icon = Icons.Default.LockOpen
@@ -746,7 +811,7 @@ private fun MeowDaemonScreen() {
             }
 
             // 4. 电量区间保护卡片
-            StaggeredEntry(visible = cardsVisible, delayMillis = 180) {
+            StaggeredEntry(visible = cardsVisible, delayMillis = 60) {
                 MeowSectionCard(
                     title = "电量区间保护（滞回控制）",
                     icon = Icons.Default.BatteryChargingFull
@@ -809,433 +874,114 @@ private fun MeowDaemonScreen() {
                     }
                 }
             }
-
-            // 5. 版本与更新卡片
-            StaggeredEntry(visible = cardsVisible, delayMillis = 240) {
-                MeowSectionCard(
-                    title = "版本与更新",
-                    icon = Icons.Default.SystemUpdate,
-                    badgeText = availableUpdate?.let { "新版 v${it.versionName}" }
-                ) {
-                    Text(
-                        text = "当前版本：v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    SettingSwitchRow(
-                        title = "启动时自动检查更新",
-                        subtitle = "静默拉取 Release 清单，有新版本时自动提醒",
-                        checked = autoCheckUpdate,
-                        onCheckedChange = {
-                            autoCheckUpdate = it
-                            DaemonPrefs.setAutoCheckUpdate(context, it)
-                        }
-                    )
-
-                    SettingSwitchRow(
-                        title = "使用 GitHub 加速镜像",
-                        subtitle = "通过镜像代理拉取清单与安装包，改善国内网络连通性",
-                        checked = useGitHubMirror,
-                        onCheckedChange = {
-                            useGitHubMirror = it
-                            DaemonPrefs.setUseGitHubMirror(context, it)
-                        }
-                    )
-
-                    AnimatedVisibility(
-                        visible = !updateStatusText.isNullOrBlank(),
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
-                    ) {
-                        Text(
-                            text = updateStatusText.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (availableUpdate != null) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        FilledTonalButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = !isCheckingUpdate,
-                            shape = MaterialTheme.shapes.small,
-                            onClick = { triggerCheckUpdate(manual = true) }
-                        ) {
-                            if (isCheckingUpdate) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(if (isCheckingUpdate) "检查中…" else "检查更新")
+                    MainTab.SETTINGS -> {
+                        StaggeredEntry(visible = cardsVisible, delayMillis = 0) {
+                            UpdateSettingsCard(
+                                autoCheckUpdate = autoCheckUpdate,
+                                onAutoCheckUpdateChange = {
+                                    autoCheckUpdate = it
+                                    DaemonPrefs.setAutoCheckUpdate(context, it)
+                                },
+                                useGitHubMirror = useGitHubMirror,
+                                onUseGitHubMirrorChange = {
+                                    useGitHubMirror = it
+                                    DaemonPrefs.setUseGitHubMirror(context, it)
+                                },
+                                isCheckingUpdate = isCheckingUpdate,
+                                updateStatusText = updateStatusText,
+                                availableUpdate = availableUpdate,
+                                onCheckUpdate = { triggerCheckUpdate(manual = true) },
+                                onViewAvailableUpdate = { showUpdateDialog = true }
+                            )
                         }
 
-                        if (availableUpdate != null) {
-                            Button(
-                                modifier = Modifier.weight(1f),
-                                shape = MaterialTheme.shapes.small,
-                                onClick = { showUpdateDialog = true }
-                            ) {
-                                Text("查看新版本")
-                            }
+                        StaggeredEntry(visible = cardsVisible, delayMillis = 60) {
+                            DaemonInfoCard()
                         }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
+            }
         }
     }
 
     val pendingUpdate = availableUpdate
     if (showUpdateDialog && pendingUpdate != null) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!isDownloadingUpdate && !isInstallingByRoot && !pendingUpdate.forceUpdate) {
-                    showUpdateDialog = false
-                }
-            },
-            title = {
-                Text("发现新版本 v${pendingUpdate.versionName}")
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "当前：v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) → 最新：v${pendingUpdate.versionName} (${pendingUpdate.versionCode})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+        UpdateAvailableDialog(
+            updateInfo = pendingUpdate,
+            hasRoot = hasRoot,
+            isDownloading = isDownloadingUpdate,
+            downloadProgress = downloadProgress,
+            downloadedApkFile = downloadedApkFile,
+            isInstallingByRoot = isInstallingByRoot,
+            onDismiss = { showUpdateDialog = false },
+            onStartDownload = {
+                isDownloadingUpdate = true
+                downloadProgress = 0f
+                scope.launch {
+                    val result = AppUpdater.downloadApk(
+                        context = context,
+                        apkUrl = pendingUpdate.apkUrl,
+                        useMirror = useGitHubMirror,
+                        onProgress = { progress ->
+                            downloadProgress = progress
+                        }
                     )
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = pendingUpdate.changelog,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-
-                    if (isDownloadingUpdate) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (downloadProgress >= 0f) {
-                                LinearProgressIndicator(
-                                    progress = { downloadProgress },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Text(
-                                    text = "正在下载安装包… ${(downloadProgress * 100).roundToInt()}%",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                Text(
-                                    text = "正在下载安装包…",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-
-                    val readyApk = downloadedApkFile
-                    if (readyApk != null && !isDownloadingUpdate) {
-                        Text(
-                            text = "安装包已就绪，请选择安装方式：",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                modifier = Modifier.weight(1f),
-                                enabled = !isInstallingByRoot,
-                                onClick = {
-                                    val launched = AppUpdater.installApkBySystem(context, readyApk)
-                                    if (!launched) {
-                                        Toast.makeText(
-                                            context,
-                                            "请先允许“安装未知应用”权限后重试",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            ) {
-                                Text("系统安装")
-                            }
-
-                            if (hasRoot == true) {
-                                Button(
-                                    modifier = Modifier.weight(1f),
-                                    enabled = !isInstallingByRoot,
-                                    onClick = {
-                                        isInstallingByRoot = true
-                                        scope.launch {
-                                            val res = AppUpdater.installApkByRoot(readyApk)
-                                            isInstallingByRoot = false
-                                            if (!res.isSuccess) {
-                                                Toast.makeText(
-                                                    context,
-                                                    "Root 安装失败：${res.stderr.ifBlank { res.stdout }}",
-                                                    Toast.LENGTH_LONG
-                                                ).show()
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Text(if (isInstallingByRoot) "安装中…" else "Root 安装")
-                                }
-                            }
-                        }
+                    isDownloadingUpdate = false
+                    result.onSuccess { file ->
+                        downloadedApkFile = file
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            "下载失败：${err.message ?: "网络异常"}",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             },
-            confirmButton = {
-                if (downloadedApkFile == null) {
-                    Button(
-                        enabled = !isDownloadingUpdate,
-                        onClick = {
-                            isDownloadingUpdate = true
-                            downloadProgress = 0f
-                            scope.launch {
-                                val result = AppUpdater.downloadApk(
-                                    context = context,
-                                    apkUrl = pendingUpdate.apkUrl,
-                                    useMirror = useGitHubMirror,
-                                    onProgress = { progress ->
-                                        downloadProgress = progress
-                                    }
-                                )
-                                isDownloadingUpdate = false
-                                result.onSuccess { file ->
-                                    downloadedApkFile = file
-                                }.onFailure { err ->
-                                    Toast.makeText(
-                                        context,
-                                        "下载失败：${err.message ?: "网络异常"}",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            }
-                        }
-                    ) {
-                        Text(if (isDownloadingUpdate) "下载中…" else "立即下载")
-                    }
-                } else {
-                    TextButton(
-                        enabled = !isInstallingByRoot,
-                        onClick = { showUpdateDialog = false }
-                    ) {
-                        Text("关闭")
+            onInstallBySystem = { readyApk ->
+                val launched = AppUpdater.installApkBySystem(context, readyApk)
+                if (!launched) {
+                    Toast.makeText(
+                        context,
+                        "请先允许“安装未知应用”权限后重试",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onInstallByRoot = { readyApk ->
+                isInstallingByRoot = true
+                scope.launch {
+                    val res = AppUpdater.installApkByRoot(readyApk)
+                    isInstallingByRoot = false
+                    if (!res.isSuccess) {
+                        Toast.makeText(
+                            context,
+                            "Root 安装失败：${res.stderr.ifBlank { res.stdout }}",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             },
-            dismissButton = {
-                if (!isDownloadingUpdate && !isInstallingByRoot) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (!pendingUpdate.forceUpdate) {
-                            TextButton(
-                                onClick = {
-                                    DaemonPrefs.setIgnoredVersionCode(context, pendingUpdate.versionCode)
-                                    showUpdateDialog = false
-                                }
-                            ) {
-                                Text("忽略此版本")
-                            }
-                        }
-                        TextButton(
-                            onClick = {
-                                val url = AppUpdater.applyMirrorIfNeeded(
-                                    pendingUpdate.apkUrl,
-                                    useGitHubMirror
-                                )
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
-                        ) {
-                            Text("浏览器下载")
-                        }
-                    }
-                }
-            }
-        )
-    }
-}
-
-/**
- * 错峰入场动画包装器，提供温和的 M3 滑入与淡入效果。
- */
-@Composable
-private fun StaggeredEntry(
-    visible: Boolean,
-    delayMillis: Int,
-    content: @Composable () -> Unit
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(
-            animationSpec = tween(durationMillis = 280, delayMillis = delayMillis)
-        ) + slideInVertically(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
-            initialOffsetY = { it / 6 }
-        )
-    ) {
-        content()
-    }
-}
-
-/**
- * 统一的 M3 分区卡片容器，保持所有功能卡片色彩一致并支持尺寸变化动画。
- */
-@Composable
-private fun MeowSectionCard(
-    title: String,
-    icon: ImageVector,
-    badgeText: String? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val iconBg = MaterialTheme.colorScheme.primaryContainer
-    val iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
+            onIgnoreVersion = {
+                DaemonPrefs.setIgnoredVersionCode(context, pendingUpdate.versionCode)
+                showUpdateDialog = false
+            },
+            onOpenInBrowser = {
+                val url = AppUpdater.applyMirrorIfNeeded(
+                    pendingUpdate.apkUrl,
+                    useGitHubMirror
                 )
-            ),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(iconBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = !badgeText.isNullOrBlank(),
-                    enter = scaleIn() + fadeIn(),
-                    exit = scaleOut() + fadeOut()
-                ) {
-                    StatusBadge(
-                        text = badgeText.orEmpty(),
-                        containerColor = iconBg,
-                        contentColor = iconTint
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }
             }
-            content()
-        }
-    }
-}
-
-/**
- * M3 风格状态胶囊标签。
- */
-@Composable
-private fun StatusBadge(
-    text: String,
-    containerColor: Color,
-    contentColor: Color
-) {
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
-    }
-}
-
-/**
- * 整行可点击的 M3 开关配置项。
- */
-@Composable
-private fun SettingSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp)
-        ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
