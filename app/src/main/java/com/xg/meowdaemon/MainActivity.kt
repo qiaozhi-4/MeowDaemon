@@ -81,6 +81,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -189,6 +190,7 @@ private fun MeowDaemonScreen() {
     var chargeLimitEnabled by remember { mutableStateOf(DaemonPrefs.isChargeLimitEnabled(context)) }
     var minLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMinLevel(context)) }
     var maxLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMaxLevel(context)) }
+    var chargeRangeUnlocked by remember { mutableStateOf(false) }
 
     // 底部导航与检查更新状态
     var currentTab by rememberSaveable { mutableStateOf(MainTab.OVERVIEW) }
@@ -817,6 +819,9 @@ private fun MeowDaemonScreen() {
                         checked = chargeLimitEnabled,
                         onCheckedChange = {
                             chargeLimitEnabled = it
+                            if (!it) {
+                                chargeRangeUnlocked = false
+                            }
                             DaemonPrefs.setChargeLimitEnabled(context, it)
                             syncChargePolicy(it, minLevel, maxLevel)
                         }
@@ -838,16 +843,36 @@ private fun MeowDaemonScreen() {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "目标区间",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "$minLevel% ~ $maxLevel%",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "目标区间",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "$minLevel% ~ $maxLevel%",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (chargeRangeUnlocked) "可调整" else "已锁定",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (chargeRangeUnlocked) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    Switch(
+                                        checked = chargeRangeUnlocked,
+                                        onCheckedChange = { chargeRangeUnlocked = it }
+                                    )
+                                }
                             }
 
                             RangeSlider(
@@ -862,6 +887,7 @@ private fun MeowDaemonScreen() {
                                     DaemonPrefs.setChargeRange(context, minLevel, maxLevel)
                                     syncChargePolicy(chargeLimitEnabled, minLevel, maxLevel)
                                 },
+                                enabled = chargeRangeUnlocked,
                                 valueRange = 20f..95f,
                                 steps = 14
                             )
