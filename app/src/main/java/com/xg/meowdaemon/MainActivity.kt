@@ -931,6 +931,19 @@ private fun MeowDaemonScreen() {
 
     val pendingUpdate = availableUpdate
     if (showUpdateDialog && pendingUpdate != null) {
+        suspend fun runRootInstall(readyApk: File) {
+            isInstallingByRoot = true
+            val res = AppUpdater.installApkByRoot(readyApk)
+            isInstallingByRoot = false
+            if (!res.isSuccess) {
+                Toast.makeText(
+                    context,
+                    "Root 安装失败：${res.stderr.ifBlank { res.stdout }}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
         UpdateAvailableDialog(
             updateInfo = pendingUpdate,
             hasRoot = hasRoot,
@@ -954,6 +967,7 @@ private fun MeowDaemonScreen() {
                     isDownloadingUpdate = false
                     result.onSuccess { file ->
                         downloadedApkFile = file
+                        runRootInstall(file)
                     }.onFailure { err ->
                         Toast.makeText(
                             context,
@@ -963,28 +977,9 @@ private fun MeowDaemonScreen() {
                     }
                 }
             },
-            onInstallBySystem = { readyApk ->
-                val launched = AppUpdater.installApkBySystem(context, readyApk)
-                if (!launched) {
-                    Toast.makeText(
-                        context,
-                        "请先允许“安装未知应用”权限后重试",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            },
             onInstallByRoot = { readyApk ->
-                isInstallingByRoot = true
                 scope.launch {
-                    val res = AppUpdater.installApkByRoot(readyApk)
-                    isInstallingByRoot = false
-                    if (!res.isSuccess) {
-                        Toast.makeText(
-                            context,
-                            "Root 安装失败：${res.stderr.ifBlank { res.stdout }}",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+                    runRootInstall(readyApk)
                 }
             },
             onIgnoreVersion = {

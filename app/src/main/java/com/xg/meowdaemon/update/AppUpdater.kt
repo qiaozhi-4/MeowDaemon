@@ -1,11 +1,6 @@
 package com.xg.meowdaemon.update
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.core.content.FileProvider
 import com.xg.meowdaemon.BuildConfig
 import com.xg.meowdaemon.common.DaemonContract
 import com.xg.meowdaemon.root.RootShell
@@ -138,35 +133,6 @@ object AppUpdater {
             onProgress(1f)
             targetFile
         }
-    }
-
-    /**
-     * 调起系统安装器安装已下载的 APK；若未授予安装未知应用权限则跳转授权页。
-     */
-    fun installApkBySystem(context: Context, apkFile: File): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
-            val permissionIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(permissionIntent)
-            return false
-        }
-
-        val apkUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(installIntent)
-        return true
     }
 
     /**

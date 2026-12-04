@@ -22,7 +22,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -187,7 +186,6 @@ fun UpdateAvailableDialog(
     isInstallingByRoot: Boolean,
     onDismiss: () -> Unit,
     onStartDownload: () -> Unit,
-    onInstallBySystem: (File) -> Unit,
     onInstallByRoot: (File) -> Unit,
     onIgnoreVersion: () -> Unit,
     onOpenInBrowser: () -> Unit
@@ -243,32 +241,33 @@ fun UpdateAvailableDialog(
                     }
                 }
 
-                if (downloadedApkFile != null && !isDownloading) {
-                    Text(
-                        text = "安装包已就绪，请选择安装方式：",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = !isInstallingByRoot,
-                            onClick = { onInstallBySystem(downloadedApkFile) }
+                if (isInstallingByRoot) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = "正在通过 Root 静默安装…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else if (downloadedApkFile != null && !isDownloading) {
+                    if (hasRoot == false) {
+                        Text(
+                            text = "未检测到 Root 权限，请使用浏览器下载后手动安装",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text(
+                            text = "安装包已就绪，可重新执行 Root 安装：",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onInstallByRoot(downloadedApkFile) }
                         ) {
-                            Text("系统安装")
-                        }
-
-                        if (hasRoot == true) {
-                            Button(
-                                modifier = Modifier.weight(1f),
-                                enabled = !isInstallingByRoot,
-                                onClick = { onInstallByRoot(downloadedApkFile) }
-                            ) {
-                                Text(if (isInstallingByRoot) "安装中…" else "Root 安装")
-                            }
+                            Text("Root 安装")
                         }
                     }
                 }

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -17,14 +19,22 @@ android {
     }
 
     signingConfigs {
-        // 优先从环境变量读取正式发布签名配置（用于 CI/CD 或本地安全签名）
-        val storeFilePath = System.getenv("RELEASE_STORE_FILE")
-        if (!storeFilePath.isNullOrBlank() && file(storeFilePath).exists()) {
+        // 优先从环境变量读取正式发布签名配置（用于 CI/CD），其次读取本地未入库的 keystore.properties
+        val envStoreFile = System.getenv("RELEASE_STORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
+        val propsFile = rootProject.file("keystore.properties")
+        val props = if (envStoreFile == null && propsFile.exists()) {
+            Properties().apply { propsFile.inputStream().use { load(it) } }
+        } else {
+            null
+        }
+        val storePath = envStoreFile ?: props?.getProperty("storeFile")?.trim()
+
+        if (!storePath.isNullOrEmpty() && file(storePath).exists()) {
             create("release") {
-                storeFile = file(storeFilePath)
-                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
-                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
-                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                storeFile = file(storePath)
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: props?.getProperty("storePassword")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: props?.getProperty("keyAlias")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: props?.getProperty("keyPassword")
             }
         }
     }

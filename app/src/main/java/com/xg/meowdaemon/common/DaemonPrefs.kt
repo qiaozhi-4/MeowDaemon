@@ -145,7 +145,7 @@ object DaemonPrefs {
     }
 
     fun isUseGitHubMirror(context: Context): Boolean {
-        return appPrefs(context).getBoolean(DaemonContract.KEY_USE_GITHUB_MIRROR, false)
+        return appPrefs(context).getBoolean(DaemonContract.KEY_USE_GITHUB_MIRROR, true)
     }
 
     fun setUseGitHubMirror(context: Context, enabled: Boolean) {
