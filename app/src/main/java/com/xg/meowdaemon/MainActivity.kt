@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +33,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
@@ -243,10 +245,25 @@ private fun MeowDaemonScreen() {
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Shield, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("环境状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Shield, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("环境状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        IconButton(
+                            modifier = Modifier.size(32.dp),
+                            onClick = { refreshHardwareStatus() }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "重新放行并刷新状态"
+                            )
+                        }
                     }
                     Text(
                         "Root 权限：${when (hasRoot) { true -> "已授予"; false -> "未授予"; null -> "检查中…" }} · 充电节点：$detectedNodeName",
@@ -382,16 +399,6 @@ private fun MeowDaemonScreen() {
                         Text("手动立即恢复充电")
                     }
                 }
-            }
-
-            // 刷新硬件与 SELinux 放行状态
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { refreshHardwareStatus() }
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("重新放行并刷新状态")
             }
 
             Spacer(Modifier.height(16.dp))
