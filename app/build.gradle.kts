@@ -16,13 +16,34 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        // 优先从环境变量读取正式发布签名配置（用于 CI/CD 或本地安全签名）
+        val storeFilePath = System.getenv("RELEASE_STORE_FILE")
+        if (!storeFilePath.isNullOrBlank() && file(storeFilePath).exists()) {
+            create("release") {
+                storeFile = file(storeFilePath)
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // 若配置了正式签名则使用正式签名；CI 未配置密钥时可通过 -PfallbackDebugSigning=true 回退为调试签名以便安装测试
+            val releaseSigning = signingConfigs.findByName("release")
+            if (releaseSigning != null) {
+                signingConfig = releaseSigning
+            } else if (project.findProperty("fallbackDebugSigning")?.toString()?.toBoolean() == true) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 

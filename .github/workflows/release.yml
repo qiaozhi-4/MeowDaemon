@@ -1,0 +1,107 @@
+name: 自动发布 Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 构建并发布 APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 检查版本更新
+        id: version
+        shell: bash
+        run: |
+          # 从 app/build.gradle.kts 提取 versionName
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*versionName\s*=\s*"([^"]+)".*/\1/')
+          if [ -z "$VERSION_NAME" ]; then
+            echo "::error::无法从 app/build.gradle.kts 提取 versionName"
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            SHOULD_RELEASE="true"
+            echo "检测到标签推送: ${TAG_NAME}"
+          else
+            TAG_NAME="v${VERSION_NAME}"
+            if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+              SHOULD_RELEASE="true"
+              echo "手动触发发布: ${TAG_NAME}"
+            elif git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
+              SHOULD_RELEASE="false"
+              echo "标签 ${TAG_NAME} 已存在，跳过自动发布"
+            else
+              SHOULD_RELEASE="true"
+              echo "检测到新版本 ${VERSION_NAME}，准备发布 ${TAG_NAME}"
+            fi
+          fi
+
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: 配置 JDK 17
+        if: steps.version.outputs.should_release == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 配置 Gradle
+        if: steps.version.outputs.should_release == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: 构建 Release APK
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/release.jks"
+            export RELEASE_STORE_FILE="${{ runner.temp }}/release.jks"
+            gradle assembleRelease --no-daemon
+          else
+            echo "::notice::未配置 KEYSTORE_BASE64 Secret，将使用调试签名构建 APK"
+            gradle assembleRelease -PfallbackDebugSigning=true --no-daemon
+          fi
+
+      - name: 准备发布产物
+        id: apk
+        if: steps.version.outputs.should_release == 'true'
+        run: |
+          APK_FILE=$(find app/build/outputs/apk/release -name "*.apk" | head -n1)
+          if [ -z "$APK_FILE" ]; then
+            echo "::error::未找到构建生成的 APK 文件"
+            exit 1
+          fi
+          TARGET_APK="${{ runner.temp }}/MeowDaemon-${{ steps.version.outputs.tag_name }}.apk"
+          cp "$APK_FILE" "$TARGET_APK"
+          echo "apk_path=${TARGET_APK}" >> "$GITHUB_OUTPUT"
+
+      - name: 创建 GitHub Release
+        if: steps.version.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: MeowDaemon ${{ steps.version.outputs.tag_name }}
+          files: ${{ steps.apk.outputs.apk_path }}
+          generate_release_notes: true
