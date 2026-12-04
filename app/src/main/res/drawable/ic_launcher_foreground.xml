@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 与喵游同系列的猫耳守护终端矢量图标，居中于 72x72 安全区 -->
+    <group
+        android:scaleX="1.125"
+        android:scaleY="1.125"
+        android:translateX="18"
+        android:translateY="18">
+        <!-- 猫耳终端投影 -->
+        <path
+            android:fillAlpha="0.24"
+            android:fillColor="#0F172A"
+            android:pathData="M12,22.5 C12,18.5 14,15.5 14,15.5 L15.5,8.5 C16,6.8 17.8,6.5 19.2,7.8 L24.5,13.5 H39.5 L44.8,7.8 C46.2,6.5 48,6.8 48.5,8.5 L50,15.5 C50,15.5 52,18.5 52,22.5 V50.5 C52,54.4 48.9,57.5 45,57.5 H19 C15.1,57.5 12,54.4 12,50.5 Z" />
+
+        <!-- 猫耳终端主体 -->
+        <path android:pathData="M12,21 C12,17 14,14 14,14 L15.5,7 C16,5.3 17.8,5 19.2,6.3 L24.5,12 H39.5 L44.8,6.3 C46.2,5 48,5.3 48.5,7 L50,14 C50,14 52,17 52,21 V49 C52,52.9 48.9,56 45,56 H19 C15.1,56 12,52.9 12,49 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="32"
+                    android:endY="57"
+                    android:startX="32"
+                    android:startY="6"
+                    android:type="linear">
+                    <item android:color="#FFFFFF" android:offset="0.0" />
+                    <item android:color="#E2E8F0" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 两侧软萌内耳廓 -->
+        <path
+            android:fillColor="#FDA4AF"
+            android:pathData="M16.5,12.2 L17.3,8.1 L21.2,11.8 Z" />
+        <path
+            android:fillColor="#FDA4AF"
+            android:pathData="M47.5,12.2 L46.7,8.1 L42.8,11.8 Z" />
+
+        <!-- 显示屏边框与内屏底色 -->
+        <path
+            android:fillColor="#1E293B"
+            android:pathData="M18.5,15.5 H45.5 A3.5,3.5 0 0,1 49,19 V29.5 A3.5,3.5 0 0,1 45.5,33 H18.5 A3.5,3.5 0 0,1 15,29.5 V19 A3.5,3.5 0 0,1 18.5,15.5 Z" />
+        <path
+            android:fillColor="#090F1D"
+            android:pathData="M18.7,17 H45.3 A2.2,2.2 0 0,1 47.5,19.2 V29.3 A2.2,2.2 0 0,1 45.3,31.5 H18.7 A2.2,2.2 0 0,1 16.5,29.3 V19.2 A2.2,2.2 0 0,1 18.7,17 Z" />
+
+        <!-- 屏幕内置萌系猫脸眼睛 -->
+        <path
+            android:fillColor="#22D3EE"
+            android:pathData="M23.6,21.5 A1.6,1.6 0 0,1 25.2,23.1 V23.7 A1.6,1.6 0 0,1 23.6,25.3 A1.6,1.6 0 0,1 22,23.7 V23.1 A1.6,1.6 0 0,1 23.6,21.5 Z" />
+        <path
+            android:fillColor="#22D3EE"
+            android:pathData="M40.4,21.5 A1.6,1.6 0 0,1 42,23.1 V23.7 A1.6,1.6 0 0,1 40.4,25.3 A1.6,1.6 0 0,1 38.8,23.7 V23.1 A1.6,1.6 0 0,1 40.4,21.5 Z" />
+        <!-- 眼睛高光 -->
+        <path
+            android:fillColor="#ECFEFF"
+            android:pathData="M22.8,22.4 m-0.7,0 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0" />
+        <path
+            android:fillColor="#ECFEFF"
+            android:pathData="M39.6,22.4 m-0.7,0 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0" />
+        <!-- 腮红 -->
+        <path
+            android:fillAlpha="0.75"
+            android:fillColor="#FB7185"
+            android:pathData="M21,26 H22.6 A0.8,0.8 0 0,1 23.4,26.8 A0.8,0.8 0 0,1 22.6,27.6 H21 A0.8,0.8 0 0,1 20.2,26.8 A0.8,0.8 0 0,1 21,26 Z" />
+        <path
+            android:fillAlpha="0.75"
+            android:fillColor="#FB7185"
+            android:pathData="M41.4,26 H43 A0.8,0.8 0 0,1 43.8,26.8 A0.8,0.8 0 0,1 43,27.6 H41.4 A0.8,0.8 0 0,1 40.6,26.8 A0.8,0.8 0 0,1 41.4,26 Z" />
+        <!-- 猫嘴 -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M28.5,25.8 Q30.2,28.2 32,26.2 Q33.8,28.2 35.5,25.8"
+            android:strokeColor="#22D3EE"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.8" />
+
+        <!-- 机身两侧小胡须 -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M8.5,22 L12.8,22.8 M8.5,26.5 L12.8,26.2"
+            android:strokeColor="#E2E8F0"
+            android:strokeLineCap="round"
+            android:strokeWidth="1.4" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M55.5,22 L51.2,22.8 M55.5,26.5 L51.2,26.2"
+            android:strokeColor="#E2E8F0"
+            android:strokeLineCap="round"
+            android:strokeWidth="1.4" />
+
+        <!-- 下半区：守护电池进度条外框（代替喵游的十字键/AB键，体现常驻控电定位） -->
+        <path
+            android:fillColor="#1E293B"
+            android:pathData="M18.5,38.5 H43.5 A2.5,2.5 0 0,1 46,41 V47 A2.5,2.5 0 0,1 43.5,49.5 H18.5 A2.5,2.5 0 0,1 16,47 V41 A2.5,2.5 0 0,1 18.5,38.5 Z" />
+        <!-- 电池正极凸起 -->
+        <path
+            android:fillColor="#1E293B"
+            android:pathData="M46.5,41.8 H48 A1,1 0 0,1 49,42.8 V45.2 A1,1 0 0,1 48,46.2 H46.5 Z" />
+        <!-- 60%-80% 区间保护能量格（青绿渐变） -->
+        <path
+            android:fillColor="#10B981"
+            android:pathData="M18.5,40.8 H25 V47.2 H18.5 A0.8,0.8 0 0,1 17.7,46.4 V41.6 A0.8,0.8 0 0,1 18.5,40.8 Z" />
+        <path
+            android:fillColor="#34D399"
+            android:pathData="M27,40.8 H33.5 V47.2 H27 Z" />
+        <path
+            android:fillColor="#22D3EE"
+            android:pathData="M35.5,40.8 H41.5 V47.2 H35.5 Z" />
+    </group>
+</vector>

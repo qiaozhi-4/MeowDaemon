@@ -1,0 +1,26 @@
+# Gradle 与 Wrapper 二进制
+.gradle/
+gradle/wrapper/gradle-wrapper.jar
+build/
+app/build/
+.kotlin/
+.navigation/
+
+# 本地环境与密钥
+local.properties
+*.jks
+*.keystore
+
+# 构建产物
+*.apk
+*.aab
+*.ap_
+*.dex
+*.hprof
+
+# IDE 与系统文件
+*.iml
+.idea/
+.cxx/
+captures/
+.DS_Store
