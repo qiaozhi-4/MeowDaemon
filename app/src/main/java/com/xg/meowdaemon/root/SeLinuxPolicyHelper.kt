@@ -23,15 +23,23 @@ object SeLinuxPolicyHelper {
 
     /**
      * 检测设备上可用的策略注入工具（ksud / magiskpolicy / apd）。
+     * 兼容 PATH 未包含 /data/adb/ksu/bin 的精简环境。
      */
     fun detectPolicyTool(): String? {
         val candidates = listOf(
             "ksud" to "ksud sepolicy patch",
+            "/data/adb/ksud" to "/data/adb/ksud sepolicy patch",
             "magiskpolicy" to "magiskpolicy --live",
-            "apd" to "apd sepolicy patch"
+            "apd" to "apd sepolicy patch",
+            "/data/adb/apd" to "/data/adb/apd sepolicy patch"
         )
         for ((bin, cmd) in candidates) {
-            val res = RootShell.exec("command -v $bin >/dev/null 2>&1 && echo OK")
+            val checkCmd = if (bin.startsWith("/")) {
+                "test -x $bin && echo OK"
+            } else {
+                "command -v $bin >/dev/null 2>&1 && echo OK"
+            }
+            val res = RootShell.exec(checkCmd)
             if (res.isSuccess && res.stdout.contains("OK")) {
                 return cmd
             }
@@ -126,7 +134,12 @@ object SeLinuxPolicyHelper {
     }
 
     private fun buildPolicyCommand(toolCmd: String, rules: List<String>): String {
-        val quotedRules = rules.joinToString(" ") { "\"$it\"" }
-        return "$toolCmd $quotedRules"
+        // magiskpolicy --live 支持一次传多条规则；ksud/apd sepolicy patch 仅接收单条规则参数，逐条执行最稳妥
+        return if (toolCmd.contains("magiskpolicy")) {
+            val quotedRules = rules.joinToString(" ") { "\"$it\"" }
+            "$toolCmd $quotedRules"
+        } else {
+            rules.joinToString(" && ") { "$toolCmd \"$it\"" }
+        }
     }
 }
