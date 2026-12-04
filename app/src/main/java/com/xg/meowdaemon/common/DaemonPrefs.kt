@@ -71,14 +71,6 @@ object DaemonPrefs {
             .apply()
     }
 
-    fun isFallbackServiceEnabled(context: Context): Boolean {
-        return appPrefs(context).getBoolean(DaemonContract.KEY_FALLBACK_SERVICE_ENABLED, false)
-    }
-
-    fun setFallbackServiceEnabled(context: Context, enabled: Boolean) {
-        appPrefs(context).edit().putBoolean(DaemonContract.KEY_FALLBACK_SERVICE_ENABLED, enabled).apply()
-    }
-
     fun getChargeNodePath(context: Context): String {
         return appPrefs(context).getString(
             DaemonContract.KEY_CHARGE_NODE_PATH,

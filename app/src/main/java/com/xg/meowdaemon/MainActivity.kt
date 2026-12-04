@@ -1,17 +1,14 @@
 package com.xg.meowdaemon
 
-import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,15 +54,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.xg.meowdaemon.common.DaemonContract
 import com.xg.meowdaemon.common.DaemonPrefs
 import com.xg.meowdaemon.root.ChargeController
 import com.xg.meowdaemon.root.RootShell
 import com.xg.meowdaemon.root.SeLinuxPolicyHelper
-import com.xg.meowdaemon.service.MeowDaemonService
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -75,29 +69,8 @@ import kotlin.math.roundToInt
  */
 class MainActivity : ComponentActivity() {
 
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { _ -> }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-
-        // 仅当启用「兼容前台服务兜底」时才拉起常驻通知服务；默认走 system_server Hook 无感控电
-        if (DaemonPrefs.isFallbackServiceEnabled(this)) {
-            MeowDaemonService.start(this)
-        } else {
-            MeowDaemonService.stop(this)
-        }
 
         setContent {
             MaterialTheme {
@@ -126,13 +99,15 @@ private fun MeowDaemonScreen() {
     var chargeLimitEnabled by remember { mutableStateOf(DaemonPrefs.isChargeLimitEnabled(context)) }
     var minLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMinLevel(context)) }
     var maxLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMaxLevel(context)) }
-    var fallbackServiceEnabled by remember { mutableStateOf(DaemonPrefs.isFallbackServiceEnabled(context)) }
 
-    var batteryLevel by remember { mutableIntStateOf(MeowDaemonService.latestBatteryLevel) }
+    val initialLevel = remember {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } ?: -1
+    }
+    var batteryLevel by remember { mutableIntStateOf(initialLevel) }
     var isCharging by remember { mutableStateOf(false) }
-    var daemonRunning by remember { mutableStateOf(MeowDaemonService.isRunning) }
 
-    // 同步电量配置到磁盘与 system_server（并在需要时通知兜底服务）
+    // 同步电量配置到磁盘与 system_server
     fun syncChargePolicy(enabled: Boolean, min: Int, max: Int) {
         scope.launch(Dispatchers.IO) {
             val node = ChargeController.detectNode()
@@ -152,11 +127,6 @@ private fun MeowDaemonScreen() {
                 context.sendBroadcast(
                     Intent(DaemonContract.ACTION_REFRESH_CHARGE_POLICY).setPackage("android")
                 )
-                if (DaemonPrefs.isFallbackServiceEnabled(context)) {
-                    context.sendBroadcast(
-                        Intent(DaemonContract.ACTION_REFRESH_CHARGE_POLICY).setPackage(context.packageName)
-                    )
-                }
             }
             // 读取一次最新节点实际状态用于界面展示
             if (node != null) {
@@ -213,13 +183,6 @@ private fun MeowDaemonScreen() {
 
     LaunchedEffect(Unit) {
         refreshHardwareStatus()
-        while (true) {
-            daemonRunning = MeowDaemonService.isRunning
-            if (MeowDaemonService.latestBatteryLevel >= 0) {
-                batteryLevel = MeowDaemonService.latestBatteryLevel
-            }
-            delay(2000)
-        }
     }
 
     DisposableEffect(context) {
@@ -421,33 +384,14 @@ private fun MeowDaemonScreen() {
                 }
             }
 
-            // 运行模式与刷新卡片
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingSwitchRow(
-                        title = "兼容前台服务兜底（可选）",
-                        subtitle = if (fallbackServiceEnabled || daemonRunning) {
-                            "已开启常驻通知服务（适合未装 LSPosed 的机器）"
-                        } else {
-                            "已关闭（当前由系统框架 Hook 无感控电，无需留后台）"
-                        },
-                        checked = fallbackServiceEnabled,
-                        onCheckedChange = {
-                            fallbackServiceEnabled = it
-                            DaemonPrefs.setFallbackServiceEnabled(context, it)
-                            if (it) MeowDaemonService.start(context) else MeowDaemonService.stop(context)
-                        }
-                    )
-
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { refreshHardwareStatus() }
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("重新放行并刷新状态")
-                    }
-                }
+            // 刷新硬件与 SELinux 放行状态
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { refreshHardwareStatus() }
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("重新放行并刷新状态")
             }
 
             Spacer(Modifier.height(16.dp))

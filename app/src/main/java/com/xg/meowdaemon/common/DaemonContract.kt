@@ -20,8 +20,6 @@ object DaemonContract {
     const val KEY_CHARGE_NODE_PATH = "charge_node_path"
     const val KEY_CHARGE_PAUSE_VALUE = "charge_pause_value"
     const val KEY_CHARGE_RESUME_VALUE = "charge_resume_value"
-    const val KEY_FALLBACK_SERVICE_ENABLED = "fallback_service_enabled"
-    const val KEY_DAEMON_RUNNING = "daemon_running"
 
     const val DEFAULT_MIN_LEVEL = 60
     const val DEFAULT_MAX_LEVEL = 80
