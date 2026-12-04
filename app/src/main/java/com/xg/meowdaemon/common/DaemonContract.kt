@@ -37,4 +37,15 @@ object DaemonContract {
     const val ACTION_REFRESH_CHARGE_POLICY = "com.xg.meowdaemon.ACTION_REFRESH_CHARGE_POLICY"
 
     const val EXTRA_FAKE_SCREEN_OFF = "fake_screen_off"
+
+    // 应用更新配置键
+    const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+    const val KEY_USE_GITHUB_MIRROR = "use_github_mirror"
+    const val KEY_IGNORED_VERSION_CODE = "ignored_version_code"
+
+    const val UPDATE_MANIFEST_URL =
+        "https://github.com/qiaozhi-4/MeowDaemon/releases/latest/download/version.json"
+    const val GITHUB_RELEASES_URL =
+        "https://github.com/qiaozhi-4/MeowDaemon/releases"
+    const val DEFAULT_GITHUB_MIRROR_PREFIX = "https://gh-proxy.com/"
 }

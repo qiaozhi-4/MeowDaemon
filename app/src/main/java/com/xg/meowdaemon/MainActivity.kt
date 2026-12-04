@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -60,7 +61,9 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -69,13 +72,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -107,10 +113,14 @@ import com.xg.meowdaemon.root.RemoteAdbController
 import com.xg.meowdaemon.root.RootShell
 import com.xg.meowdaemon.root.SeLinuxPolicyHelper
 import com.xg.meowdaemon.ui.theme.MeowDaemonTheme
+import com.xg.meowdaemon.update.AppUpdater
+import com.xg.meowdaemon.update.UpdateCheckResult
+import com.xg.meowdaemon.update.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -162,6 +172,18 @@ private fun MeowDaemonScreen() {
     var chargeLimitEnabled by remember { mutableStateOf(DaemonPrefs.isChargeLimitEnabled(context)) }
     var minLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMinLevel(context)) }
     var maxLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMaxLevel(context)) }
+
+    // 应用检查更新状态
+    var autoCheckUpdate by remember { mutableStateOf(DaemonPrefs.isAutoCheckUpdate(context)) }
+    var useGitHubMirror by remember { mutableStateOf(DaemonPrefs.isUseGitHubMirror(context)) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateStatusText by remember { mutableStateOf<String?>(null) }
+    var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
+    var isInstallingByRoot by remember { mutableStateOf(false) }
 
     val initialLevel = remember {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
@@ -269,8 +291,42 @@ private fun MeowDaemonScreen() {
         }
     }
 
+    // 检查应用更新（manual=true 时无论是否已忽略都会弹窗，并提示最新或错误状态）
+    fun triggerCheckUpdate(manual: Boolean) {
+        if (isCheckingUpdate) return
+        isCheckingUpdate = true
+        if (manual) {
+            updateStatusText = "正在获取版本清单…"
+        }
+        scope.launch {
+            when (val result = AppUpdater.checkUpdate(useGitHubMirror)) {
+                is UpdateCheckResult.Available -> {
+                    availableUpdate = result.info
+                    updateStatusText = "发现新版本 v${result.info.versionName}"
+                    val ignoredCode = DaemonPrefs.getIgnoredVersionCode(context)
+                    if (manual || result.info.forceUpdate || result.info.versionCode != ignoredCode) {
+                        downloadedApkFile = null
+                        downloadProgress = 0f
+                        showUpdateDialog = true
+                    }
+                }
+                UpdateCheckResult.UpToDate -> {
+                    availableUpdate = null
+                    updateStatusText = if (manual) "当前已是最新版本" else null
+                }
+                is UpdateCheckResult.Error -> {
+                    updateStatusText = if (manual) "检查失败：${result.message}" else null
+                }
+            }
+            isCheckingUpdate = false
+        }
+    }
+
     LaunchedEffect(Unit) {
         refreshHardwareStatus()
+        if (autoCheckUpdate) {
+            triggerCheckUpdate(manual = false)
+        }
     }
 
     DisposableEffect(context) {
@@ -754,8 +810,272 @@ private fun MeowDaemonScreen() {
                 }
             }
 
+            // 5. 版本与更新卡片
+            StaggeredEntry(visible = cardsVisible, delayMillis = 240) {
+                MeowSectionCard(
+                    title = "版本与更新",
+                    icon = Icons.Default.SystemUpdate,
+                    badgeText = availableUpdate?.let { "新版 v${it.versionName}" }
+                ) {
+                    Text(
+                        text = "当前版本：v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    SettingSwitchRow(
+                        title = "启动时自动检查更新",
+                        subtitle = "静默拉取 Release 清单，有新版本时自动提醒",
+                        checked = autoCheckUpdate,
+                        onCheckedChange = {
+                            autoCheckUpdate = it
+                            DaemonPrefs.setAutoCheckUpdate(context, it)
+                        }
+                    )
+
+                    SettingSwitchRow(
+                        title = "使用 GitHub 加速镜像",
+                        subtitle = "通过镜像代理拉取清单与安装包，改善国内网络连通性",
+                        checked = useGitHubMirror,
+                        onCheckedChange = {
+                            useGitHubMirror = it
+                            DaemonPrefs.setUseGitHubMirror(context, it)
+                        }
+                    )
+
+                    AnimatedVisibility(
+                        visible = !updateStatusText.isNullOrBlank(),
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Text(
+                            text = updateStatusText.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (availableUpdate != null) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = !isCheckingUpdate,
+                            shape = MaterialTheme.shapes.small,
+                            onClick = { triggerCheckUpdate(manual = true) }
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (isCheckingUpdate) "检查中…" else "检查更新")
+                        }
+
+                        if (availableUpdate != null) {
+                            Button(
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.small,
+                                onClick = { showUpdateDialog = true }
+                            ) {
+                                Text("查看新版本")
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    val pendingUpdate = availableUpdate
+    if (showUpdateDialog && pendingUpdate != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isDownloadingUpdate && !isInstallingByRoot && !pendingUpdate.forceUpdate) {
+                    showUpdateDialog = false
+                }
+            },
+            title = {
+                Text("发现新版本 v${pendingUpdate.versionName}")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "当前：v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) → 最新：v${pendingUpdate.versionName} (${pendingUpdate.versionCode})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = pendingUpdate.changelog,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+
+                    if (isDownloadingUpdate) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (downloadProgress >= 0f) {
+                                LinearProgressIndicator(
+                                    progress = { downloadProgress },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = "正在下载安装包… ${(downloadProgress * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    text = "正在下载安装包…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    val readyApk = downloadedApkFile
+                    if (readyApk != null && !isDownloadingUpdate) {
+                        Text(
+                            text = "安装包已就绪，请选择安装方式：",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                enabled = !isInstallingByRoot,
+                                onClick = {
+                                    val launched = AppUpdater.installApkBySystem(context, readyApk)
+                                    if (!launched) {
+                                        Toast.makeText(
+                                            context,
+                                            "请先允许“安装未知应用”权限后重试",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            ) {
+                                Text("系统安装")
+                            }
+
+                            if (hasRoot == true) {
+                                Button(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !isInstallingByRoot,
+                                    onClick = {
+                                        isInstallingByRoot = true
+                                        scope.launch {
+                                            val res = AppUpdater.installApkByRoot(readyApk)
+                                            isInstallingByRoot = false
+                                            if (!res.isSuccess) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Root 安装失败：${res.stderr.ifBlank { res.stdout }}",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(if (isInstallingByRoot) "安装中…" else "Root 安装")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (downloadedApkFile == null) {
+                    Button(
+                        enabled = !isDownloadingUpdate,
+                        onClick = {
+                            isDownloadingUpdate = true
+                            downloadProgress = 0f
+                            scope.launch {
+                                val result = AppUpdater.downloadApk(
+                                    context = context,
+                                    apkUrl = pendingUpdate.apkUrl,
+                                    useMirror = useGitHubMirror,
+                                    onProgress = { progress ->
+                                        downloadProgress = progress
+                                    }
+                                )
+                                isDownloadingUpdate = false
+                                result.onSuccess { file ->
+                                    downloadedApkFile = file
+                                }.onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        "下载失败：${err.message ?: "网络异常"}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (isDownloadingUpdate) "下载中…" else "立即下载")
+                    }
+                } else {
+                    TextButton(
+                        enabled = !isInstallingByRoot,
+                        onClick = { showUpdateDialog = false }
+                    ) {
+                        Text("关闭")
+                    }
+                }
+            },
+            dismissButton = {
+                if (!isDownloadingUpdate && !isInstallingByRoot) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!pendingUpdate.forceUpdate) {
+                            TextButton(
+                                onClick = {
+                                    DaemonPrefs.setIgnoredVersionCode(context, pendingUpdate.versionCode)
+                                    showUpdateDialog = false
+                                }
+                            ) {
+                                Text("忽略此版本")
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                val url = AppUpdater.applyMirrorIfNeeded(
+                                    pendingUpdate.apkUrl,
+                                    useGitHubMirror
+                                )
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        ) {
+                            Text("浏览器下载")
+                        }
+                    }
+                }
+            }
+        )
     }
 }
 

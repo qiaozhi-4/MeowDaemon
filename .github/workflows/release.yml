@@ -25,10 +25,11 @@ jobs:
         id: version
         shell: bash
         run: |
-          # 从 app/build.gradle.kts 提取 versionName
+          # 从 app/build.gradle.kts 提取 versionName 与 versionCode
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*versionName\s*=\s*"([^"]+)".*/\1/')
-          if [ -z "$VERSION_NAME" ]; then
-            echo "::error::无法从 app/build.gradle.kts 提取 versionName"
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*versionCode\s*=\s*([0-9]+).*/\1/')
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::无法从 app/build.gradle.kts 提取 versionName 或 versionCode"
             exit 1
           fi
 
@@ -51,6 +52,7 @@ jobs:
           fi
 
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
 
@@ -93,9 +95,44 @@ jobs:
             echo "::error::未找到构建生成的 APK 文件"
             exit 1
           fi
-          TARGET_APK="${{ runner.temp }}/MeowDaemon-${{ steps.version.outputs.tag_name }}.apk"
+          APK_FILENAME="MeowDaemon-${{ steps.version.outputs.tag_name }}.apk"
+          TARGET_APK="${{ runner.temp }}/${APK_FILENAME}"
           cp "$APK_FILE" "$TARGET_APK"
+
+          # 提取上一标签以来的提交摘要作为更新日志，供客户端检查更新弹窗展示
+          PREV_TAG=$(git describe --tags --abbrev=0 "${{ steps.version.outputs.tag_name }}^" 2>/dev/null || git describe --tags --abbrev=0 2>/dev/null || echo "")
+          if [ -n "$PREV_TAG" ]; then
+            CHANGELOG=$(git log "${PREV_TAG}..HEAD" --pretty=format:"- %s" -n 15)
+          else
+            CHANGELOG=$(git log -n 10 --pretty=format:"- %s")
+          fi
+
+          MANIFEST_PATH="${{ runner.temp }}/version.json"
+          python3 - <<'PY' "${{ steps.version.outputs.version_code }}" "${{ steps.version.outputs.version_name }}" "${{ github.repository }}" "${{ steps.version.outputs.tag_name }}" "${APK_FILENAME}" "${CHANGELOG}" "${MANIFEST_PATH}"
+          import json
+          import sys
+
+          version_code = int(sys.argv[1])
+          version_name = sys.argv[2]
+          repo = sys.argv[3]
+          tag_name = sys.argv[4]
+          apk_filename = sys.argv[5]
+          changelog = sys.argv[6].strip() or f"发布版本 {tag_name}"
+          output_path = sys.argv[7]
+
+          manifest = {
+              "versionCode": version_code,
+              "versionName": version_name,
+              "changelog": changelog,
+              "apkUrl": f"https://github.com/{repo}/releases/download/{tag_name}/{apk_filename}",
+              "forceUpdate": False,
+          }
+          with open(output_path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+          PY
+
           echo "apk_path=${TARGET_APK}" >> "$GITHUB_OUTPUT"
+          echo "manifest_path=${MANIFEST_PATH}" >> "$GITHUB_OUTPUT"
 
       - name: 创建 GitHub Release
         if: steps.version.outputs.should_release == 'true'
@@ -103,5 +140,7 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag_name }}
           name: MeowDaemon ${{ steps.version.outputs.tag_name }}
-          files: ${{ steps.apk.outputs.apk_path }}
+          files: |
+            ${{ steps.apk.outputs.apk_path }}
+            ${{ steps.apk.outputs.manifest_path }}
           generate_release_notes: true

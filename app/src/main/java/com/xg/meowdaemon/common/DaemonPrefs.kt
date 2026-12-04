@@ -135,4 +135,28 @@ object DaemonPrefs {
         }
         context.sendBroadcast(intent)
     }
+
+    fun isAutoCheckUpdate(context: Context): Boolean {
+        return appPrefs(context).getBoolean(DaemonContract.KEY_AUTO_CHECK_UPDATE, true)
+    }
+
+    fun setAutoCheckUpdate(context: Context, enabled: Boolean) {
+        appPrefs(context).edit().putBoolean(DaemonContract.KEY_AUTO_CHECK_UPDATE, enabled).apply()
+    }
+
+    fun isUseGitHubMirror(context: Context): Boolean {
+        return appPrefs(context).getBoolean(DaemonContract.KEY_USE_GITHUB_MIRROR, false)
+    }
+
+    fun setUseGitHubMirror(context: Context, enabled: Boolean) {
+        appPrefs(context).edit().putBoolean(DaemonContract.KEY_USE_GITHUB_MIRROR, enabled).apply()
+    }
+
+    fun getIgnoredVersionCode(context: Context): Int {
+        return appPrefs(context).getInt(DaemonContract.KEY_IGNORED_VERSION_CODE, 0)
+    }
+
+    fun setIgnoredVersionCode(context: Context, versionCode: Int) {
+        appPrefs(context).edit().putInt(DaemonContract.KEY_IGNORED_VERSION_CODE, versionCode).apply()
+    }
 }
