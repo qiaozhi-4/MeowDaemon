@@ -62,6 +62,7 @@ import com.xg.meowdaemon.common.DaemonContract
 import com.xg.meowdaemon.common.DaemonPrefs
 import com.xg.meowdaemon.root.ChargeController
 import com.xg.meowdaemon.root.RootShell
+import com.xg.meowdaemon.root.SeLinuxPolicyHelper
 import com.xg.meowdaemon.service.MeowDaemonService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -91,8 +92,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 启动常驻守护服务
-        MeowDaemonService.start(this)
+        // 仅当启用「兼容前台服务兜底」时才拉起常驻通知服务；默认走 system_server Hook 无感控电
+        if (DaemonPrefs.isFallbackServiceEnabled(this)) {
+            MeowDaemonService.start(this)
+        } else {
+            MeowDaemonService.stop(this)
+        }
 
         setContent {
             MaterialTheme {
@@ -112,6 +117,8 @@ private fun MeowDaemonScreen() {
 
     var hasRoot by remember { mutableStateOf<Boolean?>(null) }
     var detectedNodeName by remember { mutableStateOf("探测中…") }
+    var seLinuxStatus by remember { mutableStateOf("正在检测 SELinux 放行…") }
+    var nodeChargePaused by remember { mutableStateOf<Boolean?>(null) }
     var xposedWorldReadable by remember { mutableStateOf(false) }
 
     var preventSleepLock by remember { mutableStateOf(DaemonPrefs.isPreventSleepLock(context)) }
@@ -119,17 +126,74 @@ private fun MeowDaemonScreen() {
     var chargeLimitEnabled by remember { mutableStateOf(DaemonPrefs.isChargeLimitEnabled(context)) }
     var minLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMinLevel(context)) }
     var maxLevel by remember { mutableIntStateOf(DaemonPrefs.getChargeMaxLevel(context)) }
+    var fallbackServiceEnabled by remember { mutableStateOf(DaemonPrefs.isFallbackServiceEnabled(context)) }
 
     var batteryLevel by remember { mutableIntStateOf(MeowDaemonService.latestBatteryLevel) }
     var isCharging by remember { mutableStateOf(false) }
     var daemonRunning by remember { mutableStateOf(MeowDaemonService.isRunning) }
-    var statusSummary by remember { mutableStateOf(MeowDaemonService.latestStatusSummary) }
 
-    // 探测 Root 与充电控制节点
+    // 同步电量配置到磁盘与 system_server（并在需要时通知兜底服务）
+    fun syncChargePolicy(enabled: Boolean, min: Int, max: Int) {
+        scope.launch(Dispatchers.IO) {
+            val node = ChargeController.detectNode()
+            val path = node?.path ?: DaemonPrefs.getChargeNodePath(context)
+            val pauseVal = node?.pauseValue ?: DaemonPrefs.getChargePauseValue(context)
+            val resumeVal = node?.resumeValue ?: DaemonPrefs.getChargeResumeValue(context)
+            SeLinuxPolicyHelper.writeChargeConfigForSystemServer(
+                enabled = enabled,
+                minLevel = min,
+                maxLevel = max,
+                nodePath = path,
+                pauseValue = pauseVal,
+                resumeValue = resumeVal
+            )
+            withContext(Dispatchers.Main) {
+                DaemonPrefs.syncConfigToSystemServer(context)
+                context.sendBroadcast(
+                    Intent(DaemonContract.ACTION_REFRESH_CHARGE_POLICY).setPackage("android")
+                )
+                if (DaemonPrefs.isFallbackServiceEnabled(context)) {
+                    context.sendBroadcast(
+                        Intent(DaemonContract.ACTION_REFRESH_CHARGE_POLICY).setPackage(context.packageName)
+                    )
+                }
+            }
+            // 读取一次最新节点实际状态用于界面展示
+            if (node != null) {
+                val valStr = RootShell.exec("cat ${node.path}").stdout.trim()
+                withContext(Dispatchers.Main) {
+                    nodeChargePaused = (valStr == node.pauseValue)
+                }
+            }
+        }
+    }
+
+    // 探测 Root、充电节点并执行 SELinux 放行（Magisk / KernelSU 通用）
     fun refreshHardwareStatus() {
         scope.launch(Dispatchers.IO) {
             val rootOk = RootShell.isRootAvailable()
             val node = if (rootOk) ChargeController.detectNode() else null
+            val policyResult = if (rootOk && node != null) {
+                DaemonPrefs.setChargeNodeMeta(context, node.path, node.pauseValue, node.resumeValue)
+                SeLinuxPolicyHelper.applyAndPersist(node.path)
+            } else {
+                null
+            }
+            if (rootOk && node != null) {
+                SeLinuxPolicyHelper.writeChargeConfigForSystemServer(
+                    enabled = DaemonPrefs.isChargeLimitEnabled(context),
+                    minLevel = DaemonPrefs.getChargeMinLevel(context),
+                    maxLevel = DaemonPrefs.getChargeMaxLevel(context),
+                    nodePath = node.path,
+                    pauseValue = node.pauseValue,
+                    resumeValue = node.resumeValue
+                )
+            }
+            val currentPaused = if (rootOk && node != null) {
+                RootShell.exec("cat ${node.path}").stdout.trim() == node.pauseValue
+            } else {
+                null
+            }
             val worldReadableOk = runCatching {
                 @Suppress("DEPRECATION")
                 context.getSharedPreferences(DaemonContract.XPOSED_PREFS_NAME, Context.MODE_WORLD_READABLE)
@@ -139,7 +203,10 @@ private fun MeowDaemonScreen() {
             withContext(Dispatchers.Main) {
                 hasRoot = rootOk
                 detectedNodeName = node?.name ?: if (rootOk) "未找到兼容节点" else "需 Root 权限"
+                seLinuxStatus = policyResult?.message ?: if (rootOk) "未检测到充电节点" else "需 Root 权限放行 SELinux"
+                nodeChargePaused = currentPaused
                 xposedWorldReadable = worldReadableOk
+                DaemonPrefs.syncConfigToSystemServer(context)
             }
         }
     }
@@ -148,11 +215,10 @@ private fun MeowDaemonScreen() {
         refreshHardwareStatus()
         while (true) {
             daemonRunning = MeowDaemonService.isRunning
-            statusSummary = MeowDaemonService.latestStatusSummary
             if (MeowDaemonService.latestBatteryLevel >= 0) {
                 batteryLevel = MeowDaemonService.latestBatteryLevel
             }
-            delay(1500)
+            delay(2000)
         }
     }
 
@@ -229,11 +295,17 @@ private fun MeowDaemonScreen() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "守护服务：${if (daemonRunning) "运行中" else "已停止"} · 电量：${if (batteryLevel >= 0) "$batteryLevel%" else "--"} ${if (isCharging) "(接通电源)" else ""}",
+                        "电量：${if (batteryLevel >= 0) "$batteryLevel%" else "--"} ${if (isCharging) "(接通电源)" else ""} · 硬件状态：${
+                            when (nodeChargePaused) {
+                                true -> "已暂停充电"
+                                false -> "允许充电"
+                                null -> "未知"
+                            }
+                        }",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "策略状态：$statusSummary",
+                        "无感控电：$seLinuxStatus",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -307,9 +379,7 @@ private fun MeowDaemonScreen() {
                         onCheckedChange = {
                             chargeLimitEnabled = it
                             DaemonPrefs.setChargeLimitEnabled(context, it)
-                            context.sendBroadcast(
-                                Intent(DaemonContract.ACTION_REFRESH_CHARGE_POLICY).setPackage(context.packageName)
-                            )
+                            syncChargePolicy(it, minLevel, maxLevel)
                         }
                     )
 
@@ -329,9 +399,7 @@ private fun MeowDaemonScreen() {
                         },
                         onValueChangeFinished = {
                             DaemonPrefs.setChargeRange(context, minLevel, maxLevel)
-                            context.sendBroadcast(
-                                Intent(DaemonContract.ACTION_REFRESH_CHARGE_POLICY).setPackage(context.packageName)
-                            )
+                            syncChargePolicy(chargeLimitEnabled, minLevel, maxLevel)
                         },
                         valueRange = 20f..95f,
                         steps = 14
@@ -341,7 +409,10 @@ private fun MeowDaemonScreen() {
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             scope.launch(Dispatchers.IO) {
-                                ChargeController.setChargingPaused(false)
+                                val ok = ChargeController.setChargingPaused(false)
+                                withContext(Dispatchers.Main) {
+                                    if (ok) nodeChargePaused = false
+                                }
                             }
                         }
                     ) {
@@ -350,26 +421,32 @@ private fun MeowDaemonScreen() {
                 }
             }
 
-            // 守护服务控制栏
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                FilledTonalButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        if (daemonRunning) MeowDaemonService.stop(context) else MeowDaemonService.start(context)
+            // 运行模式与刷新卡片
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingSwitchRow(
+                        title = "兼容前台服务兜底（可选）",
+                        subtitle = if (fallbackServiceEnabled || daemonRunning) {
+                            "已开启常驻通知服务（适合未装 LSPosed 的机器）"
+                        } else {
+                            "已关闭（当前由系统框架 Hook 无感控电，无需留后台）"
+                        },
+                        checked = fallbackServiceEnabled,
+                        onCheckedChange = {
+                            fallbackServiceEnabled = it
+                            DaemonPrefs.setFallbackServiceEnabled(context, it)
+                            if (it) MeowDaemonService.start(context) else MeowDaemonService.stop(context)
+                        }
+                    )
+
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { refreshHardwareStatus() }
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("重新放行并刷新状态")
                     }
-                ) {
-                    Text(if (daemonRunning) "停止守护服务" else "启动守护服务")
-                }
-                OutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = { refreshHardwareStatus() }
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("刷新状态")
                 }
             }
 

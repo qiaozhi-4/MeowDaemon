@@ -71,14 +71,57 @@ object DaemonPrefs {
             .apply()
     }
 
+    fun isFallbackServiceEnabled(context: Context): Boolean {
+        return appPrefs(context).getBoolean(DaemonContract.KEY_FALLBACK_SERVICE_ENABLED, false)
+    }
+
+    fun setFallbackServiceEnabled(context: Context, enabled: Boolean) {
+        appPrefs(context).edit().putBoolean(DaemonContract.KEY_FALLBACK_SERVICE_ENABLED, enabled).apply()
+    }
+
+    fun getChargeNodePath(context: Context): String {
+        return appPrefs(context).getString(
+            DaemonContract.KEY_CHARGE_NODE_PATH,
+            DaemonContract.DEFAULT_NODE_PATH
+        ) ?: DaemonContract.DEFAULT_NODE_PATH
+    }
+
+    fun getChargePauseValue(context: Context): String {
+        return appPrefs(context).getString(
+            DaemonContract.KEY_CHARGE_PAUSE_VALUE,
+            DaemonContract.DEFAULT_PAUSE_VALUE
+        ) ?: DaemonContract.DEFAULT_PAUSE_VALUE
+    }
+
+    fun getChargeResumeValue(context: Context): String {
+        return appPrefs(context).getString(
+            DaemonContract.KEY_CHARGE_RESUME_VALUE,
+            DaemonContract.DEFAULT_RESUME_VALUE
+        ) ?: DaemonContract.DEFAULT_RESUME_VALUE
+    }
+
+    fun setChargeNodeMeta(context: Context, path: String, pauseValue: String, resumeValue: String) {
+        appPrefs(context).edit()
+            .putString(DaemonContract.KEY_CHARGE_NODE_PATH, path)
+            .putString(DaemonContract.KEY_CHARGE_PAUSE_VALUE, pauseValue)
+            .putString(DaemonContract.KEY_CHARGE_RESUME_VALUE, resumeValue)
+            .apply()
+    }
+
     /**
-     * 将防锁屏与电源键伪息屏配置实时推送至 system_server。
+     * 将防锁屏、伪息屏与电量区间配置实时推送至 system_server。
      */
     fun syncConfigToSystemServer(context: Context) {
         val intent = Intent(DaemonContract.ACTION_SYNC_CONFIG).apply {
             setPackage("android")
             putExtra(DaemonContract.KEY_PREVENT_SLEEP_LOCK, isPreventSleepLock(context))
             putExtra(DaemonContract.KEY_POWER_KEY_FAKE_SCREEN, isPowerKeyFakeScreen(context))
+            putExtra(DaemonContract.KEY_CHARGE_LIMIT_ENABLED, isChargeLimitEnabled(context))
+            putExtra(DaemonContract.KEY_CHARGE_MIN_LEVEL, getChargeMinLevel(context))
+            putExtra(DaemonContract.KEY_CHARGE_MAX_LEVEL, getChargeMaxLevel(context))
+            putExtra(DaemonContract.KEY_CHARGE_NODE_PATH, getChargeNodePath(context))
+            putExtra(DaemonContract.KEY_CHARGE_PAUSE_VALUE, getChargePauseValue(context))
+            putExtra(DaemonContract.KEY_CHARGE_RESUME_VALUE, getChargeResumeValue(context))
         }
         context.sendBroadcast(intent)
     }

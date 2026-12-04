@@ -49,6 +49,7 @@ class MeowXposedEntry : IXposedHookLoadPackage {
         hookPhoneWindowManager(classLoader)
         hookPowerManagerService(classLoader)
         hookKeyguardDelegate(classLoader)
+        BatteryHook.init(classLoader)
 
         XposedBridge.log("$TAG: system_server Hook 初始化完成")
     }
@@ -187,6 +188,7 @@ class MeowXposedEntry : IXposedHookLoadPackage {
             addAction(DaemonContract.ACTION_SYNC_CONFIG)
             addAction(DaemonContract.ACTION_SET_FAKE_SCREEN)
             addAction(DaemonContract.ACTION_TOGGLE_FAKE_SCREEN)
+            addAction(DaemonContract.ACTION_REFRESH_CHARGE_POLICY)
         }
 
         val receiver = object : BroadcastReceiver() {
@@ -201,8 +203,39 @@ class MeowXposedEntry : IXposedHookLoadPackage {
                             DaemonContract.KEY_POWER_KEY_FAKE_SCREEN,
                             powerKeyFakeScreen
                         )
+                        if (intent.hasExtra(DaemonContract.KEY_CHARGE_LIMIT_ENABLED)) {
+                            BatteryHook.onConfigUpdated(
+                                enabled = intent.getBooleanExtra(
+                                    DaemonContract.KEY_CHARGE_LIMIT_ENABLED,
+                                    BatteryHook.chargeEnabled
+                                ),
+                                min = intent.getIntExtra(
+                                    DaemonContract.KEY_CHARGE_MIN_LEVEL,
+                                    BatteryHook.minLevel
+                                ),
+                                max = intent.getIntExtra(
+                                    DaemonContract.KEY_CHARGE_MAX_LEVEL,
+                                    BatteryHook.maxLevel
+                                ),
+                                node = intent.getStringExtra(DaemonContract.KEY_CHARGE_NODE_PATH),
+                                pause = intent.getStringExtra(DaemonContract.KEY_CHARGE_PAUSE_VALUE),
+                                resume = intent.getStringExtra(DaemonContract.KEY_CHARGE_RESUME_VALUE)
+                            )
+                        }
                         XposedBridge.log(
                             "$TAG: 已同步配置 preventSleepLock=$preventSleepLock, powerKeyFakeScreen=$powerKeyFakeScreen"
+                        )
+                    }
+
+                    DaemonContract.ACTION_REFRESH_CHARGE_POLICY -> {
+                        BatteryHook.loadConfigFromDisk()
+                        BatteryHook.onConfigUpdated(
+                            enabled = BatteryHook.chargeEnabled,
+                            min = BatteryHook.minLevel,
+                            max = BatteryHook.maxLevel,
+                            node = BatteryHook.nodePath,
+                            pause = BatteryHook.pauseValue,
+                            resume = BatteryHook.resumeValue
                         )
                     }
 
